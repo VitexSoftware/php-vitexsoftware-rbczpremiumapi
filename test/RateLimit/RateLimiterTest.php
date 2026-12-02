@@ -221,4 +221,58 @@ class RateLimiterTest extends TestCase
         $this->assertEmpty(glob($lockDir.'/*'), 'No timestamp file is written when pacing is disabled');
         rmdir($lockDir);
     }
+
+    public function testPaceOperationIgnoresPlantedStamp(): void
+    {
+        $mockStore = $this->createMock(RateLimitStoreInterface::class);
+        $lockDir = sys_get_temp_dir().'/rbpace_'.uniqid('', true);
+        mkdir($lockDir);
+        $limiter = new RateLimiter($mockStore, false, $lockDir);
+        $stamp = $lockDir.'/rbczpremiumapi_cert_getTransactionList.last';
+
+        foreach ([sprintf('%.6F', microtime(true) + 3600), 'INF', 'garbage'] as $planted) {
+            file_put_contents($stamp, $planted);
+            $start = microtime(true);
+            $limiter->paceOperation('cert', 'getTransactionList', 4);
+            $this->assertLessThanOrEqual(0.3, microtime(true) - $start, 'A planted stamp must not stall: '.$planted);
+        }
+
+        array_map('unlink', glob($lockDir.'/*'));
+        rmdir($lockDir);
+    }
+
+    public function testPaceOperationDoesNotFollowSymlink(): void
+    {
+        $mockStore = $this->createMock(RateLimitStoreInterface::class);
+        $lockDir = sys_get_temp_dir().'/rbpace_'.uniqid('', true);
+        mkdir($lockDir);
+        $victim = $lockDir.'/victim';
+        file_put_contents($victim, 'keep');
+        symlink($victim, $lockDir.'/rbczpremiumapi_cert_getTransactionList.last');
+
+        (new RateLimiter($mockStore, false, $lockDir))->paceOperation('cert', 'getTransactionList', 4);
+
+        $this->assertSame('keep', file_get_contents($victim));
+        array_map('unlink', glob($lockDir.'/*'));
+        rmdir($lockDir);
+    }
+
+    public function testPaceOperationIgnoresFifo(): void
+    {
+        if (!\function_exists('posix_mkfifo')) {
+            $this->markTestSkipped('posix_mkfifo not available');
+        }
+
+        $mockStore = $this->createMock(RateLimitStoreInterface::class);
+        $lockDir = sys_get_temp_dir().'/rbpace_'.uniqid('', true);
+        mkdir($lockDir);
+        posix_mkfifo($lockDir.'/rbczpremiumapi_cert_getTransactionList.last', 0600);
+
+        $start = microtime(true);
+        (new RateLimiter($mockStore, false, $lockDir))->paceOperation('cert', 'getTransactionList', 4);
+
+        $this->assertLessThanOrEqual(0.3, microtime(true) - $start);
+        array_map('unlink', glob($lockDir.'/*'));
+        rmdir($lockDir);
+    }
 }

@@ -1,3 +1,13 @@
+php-vitexsoftware-rbczpremiumapi (1.7.1) unstable; urgency=medium
+
+  * RateLimiter::paceOperation(): the lock directory may be the shared
+    system temp, so the stamp file is untrusted - use it only when it is a
+    regular file owned by us (no symlink, FIFO or foreign file), ignore
+    non-finite or future stamps, wait at most one interval and create the
+    stamp 0600 (security review).
+
+ -- vitex <info@vitexsoftware.cz>  Wed, 02 Dec 2026 17:54:53 +0100
+
 php-vitexsoftware-rbczpremiumapi (1.7.0) unstable; urgency=medium
 
   * Update OpenAPI spec from the RB developer portal (downloaded

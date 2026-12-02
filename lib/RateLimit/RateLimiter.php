@@ -107,16 +107,34 @@ class RateLimiter
             return;
         }
 
+        $interval = 1.0 / $perSecond;
         $safeId = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $clientId.'_'.$operation);
         $stampFile = $this->lockDir.'/rbczpremiumapi_'.$safeId.'.last';
-        $last = is_readable($stampFile) ? (float) file_get_contents($stampFile) : 0.0;
-        $wait = $last + (1.0 / $perSecond) - microtime(true);
+
+        // The lock directory may be shared (system temp): never follow a planted
+        // symlink and never let the stamp make us wait longer than one interval.
+        clearstatcache(true, $stampFile);
+
+        if (is_link($stampFile) || (file_exists($stampFile) && (!is_file($stampFile) || (\function_exists('posix_geteuid') && fileowner($stampFile) !== posix_geteuid())))) {
+            return; // not our regular file (symlink, FIFO, someone else's): do not touch it
+        }
+
+        $last = is_readable($stampFile) ? (float) file_get_contents($stampFile, false, null, 0, 32) : 0.0;
+        $now = microtime(true);
+
+        if (!is_finite($last) || $last > $now) {
+            $last = 0.0;
+        }
+
+        $wait = min(max($last + $interval - $now, 0.0), $interval);
 
         if ($wait > 0) {
             usleep((int) ceil($wait * 1000000));
         }
 
-        file_put_contents($stampFile, sprintf('%.6F', microtime(true)), \LOCK_EX);
+        $umask = umask(0077);
+        @file_put_contents($stampFile, sprintf('%.6F', microtime(true)), \LOCK_EX);
+        umask($umask);
     }
 
     /**
