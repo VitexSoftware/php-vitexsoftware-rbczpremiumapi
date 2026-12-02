@@ -27,7 +27,7 @@ info:
     Do not treat a readable `.p12` file or unexpired `notAfter` as proof that the API will accept the certificate.
 
     ##### Rate Limiting
-    The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The exception is the 'Download Statement' operation with the limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.
+    The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The 'Get Transaction List' operation is limited to 4 requests per client per sliding second. The 'Download Statement' operation has limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.
     
     Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.
 
@@ -47,7 +47,7 @@ paths:
   '/rbcz/premium/api/accounts/{accountNumber}/balance':
     get:
       description: |
-        Get balance for given accounts.
+        Get balance for given accounts. In addition, balances must not be older than 90 days and must not be dated in the future – see request parameter `date`.
 
         Balance can be of one of the following types in this table:
         
@@ -95,6 +95,14 @@ paths:
           required: true
           type: string
           description: The number of account without prefix and bankCode
+        - name: date
+          description: >-
+            Defines date until which balance transactions will be requested.
+            Example values - 2026-08-20
+          in: query
+          required: false
+          type: string
+          format: date 
       responses:
         '200':
           description: Account with currencyFolders and balances.
@@ -146,6 +154,11 @@ paths:
                             example: 1000.5
                             type: number
                             format: double
+                          balanceDate:
+                            description: The date and time representing the balance for a specific day.
+                            example: '2026-04-25'
+                            type: string
+                            format: date
                         required:
                         - balanceType
                         - currency
@@ -156,6 +169,15 @@ paths:
             required:
             - numberPart2
             - bankCode
+        '400':
+          description: 'Bad request, validation error.'
+          schema:
+            properties:
+              error:
+                type: string
+                description: Invalid date. Parameter `date` must not be older than 90 days and must not be dated in the future.
+              error_description:
+                type: string
         '401':
           description: |
             Client certificate serial number is missing, or the certificate is in an invalid state (blocked, terminated, or otherwise not accepted for mTLS).
@@ -221,13 +243,17 @@ paths:
       description: >-
         Get a list of posted transactions (including intraday). In addition,
         transactions must not be older than **90 days** - see request parameter
-        `from`.
+        `from`. List of transactions is sorting by date in descending order.
 
 
         The list is returned as a sequence of pages - see request parameter
-        `page`. The request parameter/flag `lastPage` indicates whether the
+        `page`. The page size is fixed at 200 transactions. The request parameter/flag `lastPage` indicates whether the
         returned page is the last one or if there are more pages that you can
         iterate.
+
+
+        This operation is limited to **4 requests per client per sliding second**.
+        Exceeding this limit returns HTTP status **429**.
       operationId: getTransactionList
       produces:
         - application/json
@@ -298,12 +324,33 @@ paths:
             Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z
           type: string
           format: date-time
+        # NOTE (VitexSoftware): 'page' is listed before the November 2026 filters on purpose:
+        # the generator orders optional arguments by spec order and existing callers pass
+        # $page positionally as the 6th argument of getTransactionList().
         - name: page
           in: query
-          description: Page number to be requested. The first page is 1.
+          description: Page number to be requested. The first page is 1. 
           type: integer
           minimum: 1
           maximum: 99999
+        - name: entryReference
+          in: query
+          required: false
+          description: Filters transactions by unique transaction identification.
+          type: string
+        - name: variable
+          in: query
+          required: false
+          description: Filters transactions by variable symbol.
+          type: string
+        - name: creditDebitIndication
+          in: query
+          required: false
+          description: Filters transactions by debit (DBIT) or credit (CRDT) indication. Only DBIT and CRDT are accepted.
+          type: string
+          enum:
+            - DBIT
+            - CRDT
       responses:
         '200':
           description: ''
@@ -437,7 +484,7 @@ paths:
                                         street:
                                           type: string
                                           description: Street or 2nd line of the address
-                                          example: Na dlouh?m l?nu 35
+                                          example: Na dlouhém lánu 35
                                         city:
                                           type: string
                                           description: City or 3nd line of the address
@@ -468,7 +515,7 @@ paths:
                                             street:
                                               type: string
                                               description: Street or 2nd line of the address
-                                              example: Na dlouh?m l?nu 35
+                                              example: Na dlouhém lánu 35
                                             city:
                                               type: string
                                               description: City or 3nd line of the address
@@ -476,7 +523,7 @@ paths:
                                             shortAddress:
                                               type: string
                                               description: Short address
-                                              example: 'Na dlouh?m l?nu 35, Praha, CZ'
+                                              example: 'Na dlouhém lánu 35, Praha, CZ'
                                             country:
                                               type: string
                                               description: Country code - 4th line of the address.
@@ -507,7 +554,7 @@ paths:
                                   properties:
                                     name:
                                       type: string
-                                      example: 'Komer?n? banka, a.s.'
+                                      example: 'Komerční banka, a.s.'
                                     bicOrBei:
                                       type: string
                                       description: SWIFT/BIC code of the bank.
@@ -524,7 +571,7 @@ paths:
                                         street:
                                           type: string
                                           description: Street or 2nd line of the address
-                                          example: Na p??kop? 969/33
+                                          example: Na příkopě 969/33
                                         city:
                                           type: string
                                           description: City or 3nd line of the address
@@ -532,7 +579,7 @@ paths:
                                         shortAddress:
                                           type: string
                                           description: Short address
-                                          example: 'Na p??kop? 969/33, Praha, CZ'
+                                          example: 'Na příkopě 969/33, Praha, CZ'
                                         country:
                                           type: string
                                           description: Country code - 4th line of the address.
@@ -553,7 +600,7 @@ paths:
                                         street:
                                           type: string
                                           description: Street or 2nd line of the address
-                                          example: Na dlouh?m l?nu 35
+                                          example: Na dlouhém lánu 35
                                         city:
                                           type: string
                                           description: City or 3nd line of the address
@@ -596,7 +643,7 @@ paths:
                                   description: >-
                                     Private description of the transaction.
                                     Only available to account holder.
-                                  example: na?e platba
+                                  example: naše platba
                   required:
                     - entryReference
                     - amount
@@ -676,40 +723,47 @@ paths:
                 type: string
   /rbcz/premium/api/payments/batches:
     post:
-      description: >-
-        Importing batch payments in one of [supported
-        formates](https://www.rb.cz/attachments/direct-banking/ekomunikator-datova-struktura.pdf)
-        - see request parameter `Batch-Import-Format`.
-
-
-        This is an API alternative to the manual import of batch payments through
-        [Internet
+      description: |
+        This is an API alternative to the manual import of batch payments through [Internet
         Banking](https://www.rb.cz/podnikatele/ucty-a-platebni-styk/prime-bankovnictvi/internetove-bankovnictvi/caste-dotazy/import-hromadnych-plateb).
 
+        Imported payments are not immediately processed, they are just loaded into Internet Banking and they still must be authorized/certified in Internet Banking according to client settings of disposable rights and signatures.
 
-        Imported payments are not immediately processed, they are just loaded into
-        Internet Banking and they still must be authorized/certified in Internet
-        Banking according to client settings of disposable rights and
-        signatures.
-
-
-        Once authorized/certified, uploaded payments will be processed in the
-        Instant payments mode if the following conditions are met&#58;
+        Once authorized/certified, uploaded payments will be processed in the Instant payments mode if the following conditions are met&#58;
 
         1. the batch has no more than 100 payments
-
         2. no more than 10 batches per day were uploaded
-
-        3. individual payments meet the conditions for Instant payments - see
-        [Instant
-        Payments](https://www.rb.cz/informacni-servis/platebni-styk/tuzemske-platby/okamzite-platby)
-        
+        3. individual payments meet the conditions for Instant payments - see [Instant Payments](https://www.rb.cz/informacni-servis/platebni-styk/tuzemske-platby/okamzite-platby)
         4. on the weekend, only payments within our bank are processed as Instant payments
 
+        The number of transactions in one request is limited to 15.000 (this can change without prior notice). The limit is not checked during the call, it is performed later and a possible error is provided in Internet Banking.
 
-        The number of transactions in one request is limited to 15.000 (this can
-        change without prior notice). The limit is not checked during the call, 
-        it is performed later and a possible error is provided in Internet Banking.
+        Importing batch payments in one of [supported formats](https://www.rb.cz/attachments/direct-banking/ekomunikator-datova-struktura.pdf) - see request parameter `Batch-Import-Format`. Example import files are:
+          - [XML format](https://www.cbaonline.cz/clanky/formaty-xml-pro-vzajemnou-komunikaci-bank-s-klienty)
+          - [CFA format](https://www.rb.cz/attachments/elektronicke-bankovnictvi/17372_RB_RFB-Popis-struktury-CFA_ENG_nahled.pdf)
+          - [CFD and CFU formats](https://www.rb.cz/attachments/elektronicke-bankovnictvi/17372_RB_RFB-CFD-a-CFU-datova-strukturaA_ENG_nahled.pdf)
+          - [ABO and Gemini formats](https://www.rb.cz/attachments/elektronicke-bankovnictvi/27804-Popis-datove-struktury-ABO-a-Gemini-formatu-A.pdf)
+        <br>
+
+        ###### <b>Available types</b>:
+
+        | Type of payments       | Formats              |
+        | ---------------------- | -------------------- |
+        | Domestic payments      | ABO                  |
+        |                        | Gemini               |
+        |                        | CFD (standard)       |
+        |                        | CFU (urgent)         |
+        |                        | Pain.001 (XML) v3    |
+        |                        | Pain.001 (XML) v9    |
+        |                        | Pain.001 (XML) v11   |
+        | SEPA payments          | Gemini               |
+        |                        | CFA                  |
+        |                        | Pain.001 (XML) v3    |
+        | Foreign payments       | Gemini               |
+        |                        | CFA                  |
+        | Domestic Direct Debits | CFD                  |
+        |                        | Pain.008 v2          |
+        |                        | Pain.008 v8          |
       operationId: importPayments
       produces:
         - application/json
@@ -924,8 +978,9 @@ paths:
         Getting details about state of processing of imported batch file and
         created batch transactions.
         
-        
-        All possible batch `status` values are: DRAFT, ERROR, FOR_SIGN, VERIFIED, PASSING_TO_BANK, PASSED, PASSED_TO_BANK_WITH_ERROR, UNDISCLOSED
+         - All possible batch `BatchFileStatus` values in BatchItems are: OK, UPLOADED, PROCESSING, ERROR
+         - All possible batch `status` values in BatchItems are: DRAFT, ERROR, FOR_SIGN, VERIFIED, PASSING_TO_BANK, PASSED, PASSED_TO_BANK_WITH_ERROR, UNDISCLOSED
+         - All possible `batchType` values are: DPO, FPO, DD, SEPA
       operationId: getBatchDetail
       produces:
         - application/json
@@ -967,8 +1022,18 @@ paths:
           format: int64
       responses:
         '200':
-          description: Batch payment detail.
+          description: >-
+            The batch processing is finished. Raiffeisenbank documents three variants of this
+            response (published as '200 (OK)', '200 (minor ERROR)' and '200 (major ERROR)', which are
+            not valid Swagger 2.0 response codes, so they are merged into one schema here):
+            OK - batchFileStatus is OK and batchItems carry the package status (DRAFT, FOR_SIGN,
+            VERIFIED, PASSING_TO_BANK, PASSED, PASSED_TO_BANK_WITH_ERROR, UNDISCLOSED);
+            minor ERROR - batchFileStatus is OK and a batchItems status is ERROR (e.g. invalid date);
+            major ERROR - batchFileStatus is ERROR, errorCode/errorDescription are set and batchItems is null.
           schema:
+            required:
+                - batchName
+                - batchFileStatus
             properties:
               batchName:
                 description: Batch name
@@ -978,17 +1043,29 @@ paths:
                 description: Status of batch file import
                 type: string
                 enum:
-                  - DELETED
                   - OK
+                  - ERROR
                   - UPLOADED
                   - PROCESSING
-                  - ERROR
+                  - DELETED
                 example: OK
               createDate:
                 description: The date when the batch was created
                 type: string
                 format: date
                 example: '2022-01-20'
+              combined:
+                description: Combined payments
+                type: boolean
+                example: false
+              errorCode:
+                description: Error code in case batch file import failed (major ERROR only)
+                type: string
+                example: ERR_PAY_172
+              errorDescription:
+                description: Error description in case batch file import failed (major ERROR only)
+                type: string
+                example: Validation error in xml file at line 42 in column 63
               batchItems:
                 type: array
                 items:
@@ -1025,7 +1102,7 @@ paths:
                     numberOfPayments:
                       description: Number of payments within the batch
                       type: integer
-                      example: 1
+                      example: 2
                     sumAmount:
                       description: Sum amount
                       type: number
@@ -1058,7 +1135,7 @@ paths:
                         - PASSED
                         - PASSED_TO_BANK_WITH_ERROR
                         - UNDISCLOSED
-                      example: PASSED
+                      example: FOR_SIGN
                     assignedUserName:
                       description: Name of user assigned to batch transaction package
                       type: string
@@ -1069,7 +1146,39 @@ paths:
                         package
                       type: string
                       format: date-time
-                      example: '2022-01-27T09:14:16+02:00'
+                      example: '2022-01-27T09:14:16+02:00'        
+        '202':
+          description: The batch file is still being processed. The batchFileStatus is UPLOADED or PROCESSING, and the batchItems are null.
+          schema:
+            required:
+                - batchName
+                - batchFileStatus
+            properties:
+              batchName:
+                description: Batch name
+                type: string
+                example: Import_25102021
+              batchFileStatus:
+                description: Status of batch file import
+                type: string
+                enum:
+                  - UPLOADED
+                  - PROCESSING
+                example: UPLOADED
+              createDate:
+                description: The date when the batch was created
+                type: string
+                format: date
+                example: '2022-01-20'
+              combined:
+                description: Combined payments
+                type: boolean
+                example: false
+              batchItems:
+                type: array
+                description: Always null while the batch file is being processed.
+                items:
+                  type: object
         '400':
           description: 'Bad request, validation error.'
           schema:
@@ -1119,7 +1228,7 @@ paths:
               error_description:
                 type: string
         '404':
-          description: ''
+          description: 'BatchFileId not found'
           schema:
             properties:
               error:
@@ -1314,8 +1423,22 @@ paths:
                 type: string
   '/rbcz/premium/api/accounts/statements':
     post:
-      description: >
-        Lists statements for all available accounts for which the client has appropriate access rights.
+      description: |
+        Lists statements for all available accounts to which the client has appropriate access rights, based on the statements settings configured in Internet Banking. The list is returned as a sequence of pages - see request parameter `page` and `size`.
+
+        There are three options for the <code>statementLine</code> attribute:
+
+        - <code>MAIN</code>: Statements generated by the main statement line (XML and PDF formats)
+        - <code>ADDITIONAL</code>: Statements generated by the additional statement line (XML and PDF formats)
+        - <code>MT940</code>: Statements generated in MT940 format
+
+        If the statementLine attribute is not specified in the request, statements for all statement lines will be returned.
+        Please note that statements can cover a maximum period of 90 days.
+
+        Supported formats and versions by Premium API are:
+        - PDF
+        - MT940
+        - Camt.053 (XML) v2
       tags:
         - Get Statement List
       operationId: getStatements
@@ -1484,7 +1607,7 @@ paths:
               - totalSize
         '204':
           description: |
-            Nonexisting page or empty content.
+            Nonexisting page or empty content. If this response appears regularly, please verify the statements settings in Internet Banking.
         '400':
           description: Bad request, validation error.
           schema:
@@ -1556,13 +1679,15 @@ paths:
                 type: string
   '/rbcz/premium/api/accounts/statements/download':
     post:
-      description: >
+      description: |
         Download the selected statement.
 
+        Returns one of the following `Content-type` header values depending on the downloaded document type: <code>application/pdf</code>, <code>application/xml</code>, <code>text/mt940</code>, <code>application/json</code> (in case of an error).
         
-        Returns one of the following `Content-type` header values depending on 
-        the downloaded document type: <code>application/pdf</code>, <code>application/xml</code>,
-        <code>text/mt940</code>, <code>application/json</code> (in case of an error).
+        Supported formats and versions by Premium API are:
+        - PDF
+        - MT940
+        - Camt.053 (XML)
       tags:
         - Download Statement
       operationId: downloadStatement

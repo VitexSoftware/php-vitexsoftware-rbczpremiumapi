@@ -16,7 +16,7 @@ declare(strict_types=1);
 /**
  * Production.
  *
- * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The exception is the 'Download Statement' operation with the limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
+ * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  Not covered by the original bank documentation (observed empirically): a certificate that is still X.509-valid and whose PKCS#12 password is correct can still be rejected by the API. In that case every mTLS operation returns HTTP **401** with JSON body `{\"error\":\"UNAUTHORISED\",\"error_description\":\"<reason>\"}`. Observed `error_description` values: - `Certificate is terminated` — the certificate was revoked/terminated in Internet Banking - `Certificate is blocked` — the yearly automatic block; the user must unblock it in Internet Banking Do not treat a readable `.p12` file or unexpired `notAfter` as proof that the API will accept the certificate.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The 'Get Transaction List' operation is limited to 4 requests per client per sliding second. The 'Download Statement' operation has limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  Not covered by this specification (observed empirically, not documented by Raiffeisenbank): when the API gateway itself is down rather than rejecting an individual request, every endpoint returns HTTP 500 together with an `outage: yes` response header, regardless of account/certificate/client - this is distinguishable from a per-request 500 caused by bad input or a transient backend error, which does not carry this header.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
  *
  * The version of the OpenAPI document: 1.1.20240910
  * Contact: info@vitexsoftware.cz
@@ -193,18 +193,19 @@ class GetAccountBalanceApi
     /**
      * Operation getBalance.
      *
-     * @param string $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string $accountNumber The number of account without prefix and bankCode (required)
-     * @param string $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
+     * @param string         $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string         $accountNumber The number of account without prefix and bankCode (required)
+     * @param null|\DateTime $date          Defines date until which balance transactions will be requested. Example values - 2026-08-20 (optional)
+     * @param string         $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      * @throws \VitexSoftware\Raiffeisenbank\ApiException on non-2xx response or if the response body is not in the expected format
      *
-     * @return \VitexSoftware\Raiffeisenbank\Model\GetBalance200Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance401Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance403Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance404Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance429Response
+     * @return \VitexSoftware\Raiffeisenbank\Model\GetBalance200Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance400Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance401Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance403Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance404Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance429Response
      */
-    public function getBalance($xRequestId, $accountNumber, string $contentType = self::contentTypes['getBalance'][0])
+    public function getBalance($xRequestId, $accountNumber, $date = null, string $contentType = self::contentTypes['getBalance'][0])
     {
-        [$response] = $this->getBalanceWithHttpInfo($xRequestId, $accountNumber, $contentType);
+        [$response] = $this->getBalanceWithHttpInfo($xRequestId, $accountNumber, $date, $contentType);
 
         return $response;
     }
@@ -212,18 +213,19 @@ class GetAccountBalanceApi
     /**
      * Operation getBalanceWithHttpInfo.
      *
-     * @param string $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string $accountNumber The number of account without prefix and bankCode (required)
-     * @param string $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
+     * @param string         $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string         $accountNumber The number of account without prefix and bankCode (required)
+     * @param null|\DateTime $date          Defines date until which balance transactions will be requested. Example values - 2026-08-20 (optional)
+     * @param string         $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      * @throws \VitexSoftware\Raiffeisenbank\ApiException on non-2xx response or if the response body is not in the expected format
      *
-     * @return array of \VitexSoftware\Raiffeisenbank\Model\GetBalance200Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance401Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance403Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance404Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance429Response, HTTP status code, HTTP response headers (array of strings)
+     * @return array of \VitexSoftware\Raiffeisenbank\Model\GetBalance200Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance400Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance401Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance403Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance404Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance429Response, HTTP status code, HTTP response headers (array of strings)
      */
-    public function getBalanceWithHttpInfo($xRequestId, $accountNumber, string $contentType = self::contentTypes['getBalance'][0])
+    public function getBalanceWithHttpInfo($xRequestId, $accountNumber, $date = null, string $contentType = self::contentTypes['getBalance'][0])
     {
-        $request = $this->getBalanceRequest($xRequestId, $accountNumber, $contentType);
+        $request = $this->getBalanceRequest($xRequestId, $accountNumber, $date, $contentType);
 
         try {
             $options = $this->createHttpClientOption();
@@ -274,6 +276,34 @@ class GetAccountBalanceApi
 
                     return [
                         ObjectSerializer::deserialize($content, '\VitexSoftware\Raiffeisenbank\Model\GetBalance200Response', []),
+                        $response->getStatusCode(),
+                        $response->getHeaders(),
+                    ];
+                case 400:
+                    if ('\VitexSoftware\Raiffeisenbank\Model\GetBalance400Response' === '\SplFileObject') {
+                        $content = $response->getBody(); // stream goes to serializer
+                    } else {
+                        $content = (string) $response->getBody();
+
+                        if ('\VitexSoftware\Raiffeisenbank\Model\GetBalance400Response' !== 'string') {
+                            try {
+                                $content = json_decode($content, false, 512, \JSON_THROW_ON_ERROR);
+                            } catch (\JsonException $exception) {
+                                throw new ApiException(
+                                    sprintf(
+                                        'Error JSON decoding server response (%s)',
+                                        $request->getUri(),
+                                    ),
+                                    $statusCode,
+                                    $response->getHeaders(),
+                                    $content,
+                                );
+                            }
+                        }
+                    }
+
+                    return [
+                        ObjectSerializer::deserialize($content, '\VitexSoftware\Raiffeisenbank\Model\GetBalance400Response', []),
                         $response->getStatusCode(),
                         $response->getHeaders(),
                     ];
@@ -448,6 +478,15 @@ class GetAccountBalanceApi
                     $e->setResponseObject($data);
 
                     break;
+                case 400:
+                    $data = ObjectSerializer::deserialize(
+                        $e->getResponseBody(),
+                        '\VitexSoftware\Raiffeisenbank\Model\GetBalance400Response',
+                        $e->getResponseHeaders(),
+                    );
+                    $e->setResponseObject($data);
+
+                    break;
                 case 401:
                     $data = ObjectSerializer::deserialize(
                         $e->getResponseBody(),
@@ -493,39 +532,39 @@ class GetAccountBalanceApi
     /**
      * Operation getBalanceAsync.
      *
-     * @param string $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string $accountNumber The number of account without prefix and bankCode (required)
-     * @param string $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
+     * @param string         $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string         $accountNumber The number of account without prefix and bankCode (required)
+     * @param null|\DateTime $date          Defines date until which balance transactions will be requested. Example values - 2026-08-20 (optional)
+     * @param string         $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      *
      * @return \GuzzleHttp\Promise\PromiseInterface
      */
-    public function getBalanceAsync($xRequestId, $accountNumber, string $contentType = self::contentTypes['getBalance'][0])
+    public function getBalanceAsync($xRequestId, $accountNumber, $date = null, string $contentType = self::contentTypes['getBalance'][0])
     {
-        return $this->getBalanceAsyncWithHttpInfo($xRequestId, $accountNumber, $contentType)
-            ->then(
-                static function ($response) {
-                    return $response[0];
-                },
-            );
+        return $this->getBalanceAsyncWithHttpInfo($xRequestId, $accountNumber, $date, $contentType)
+            ->then(static function ($response) {
+                return $response[0];
+            });
     }
 
     /**
      * Operation getBalanceAsyncWithHttpInfo.
      *
-     * @param string $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string $accountNumber The number of account without prefix and bankCode (required)
-     * @param string $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
+     * @param string         $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string         $accountNumber The number of account without prefix and bankCode (required)
+     * @param null|\DateTime $date          Defines date until which balance transactions will be requested. Example values - 2026-08-20 (optional)
+     * @param string         $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      *
      * @return \GuzzleHttp\Promise\PromiseInterface
      */
-    public function getBalanceAsyncWithHttpInfo($xRequestId, $accountNumber, string $contentType = self::contentTypes['getBalance'][0])
+    public function getBalanceAsyncWithHttpInfo($xRequestId, $accountNumber, $date = null, string $contentType = self::contentTypes['getBalance'][0])
     {
         $returnType = '\VitexSoftware\Raiffeisenbank\Model\GetBalance200Response';
-        $request = $this->getBalanceRequest($xRequestId, $accountNumber, $contentType);
+        $request = $this->getBalanceRequest($xRequestId, $accountNumber, $date, $contentType);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -568,31 +607,28 @@ class GetAccountBalanceApi
     /**
      * Create request for operation 'getBalance'.
      *
-     * @param string $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string $accountNumber The number of account without prefix and bankCode (required)
-     * @param string $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
+     * @param string         $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string         $accountNumber The number of account without prefix and bankCode (required)
+     * @param null|\DateTime $date          Defines date until which balance transactions will be requested. Example values - 2026-08-20 (optional)
+     * @param string         $contentType   The value for the Content-Type header. Check self::contentTypes['getBalance'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      *
      * @return \GuzzleHttp\Psr7\Request
      */
-    public function getBalanceRequest($xRequestId, $accountNumber, string $contentType = self::contentTypes['getBalance'][0])
+    public function getBalanceRequest($xRequestId, $accountNumber, $date = null, string $contentType = self::contentTypes['getBalance'][0])
     {
         $xIBMClientId = $this->getXIBMClientId();
         $pSUIPAddress = $this->SUIPAddress;
 
         // verify the required parameter 'xIBMClientId' is set
         if ($xIBMClientId === null || (\is_array($xIBMClientId) && \count($xIBMClientId) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $xIBMClientId when calling getBalance',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $xIBMClientId when calling getBalance');
         }
 
         // verify the required parameter 'xRequestId' is set
         if ($xRequestId === null || (\is_array($xRequestId) && \count($xRequestId) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $xRequestId when calling getBalance',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $xRequestId when calling getBalance');
         }
 
         if (\strlen((string) $xRequestId) > 60) {
@@ -605,9 +641,7 @@ class GetAccountBalanceApi
 
         // verify the required parameter 'accountNumber' is set
         if ($accountNumber === null || (\is_array($accountNumber) && \count($accountNumber) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $accountNumber when calling getBalance',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $accountNumber when calling getBalance');
         }
 
         if ($pSUIPAddress !== null && \strlen((string) $pSUIPAddress) > 39) {
@@ -625,6 +659,16 @@ class GetAccountBalanceApi
         $headerParams = [];
         $httpBody = '';
         $multipart = false;
+
+        // query params
+        $queryParams = array_merge($queryParams, ObjectSerializer::toQueryValue(
+            $date,
+            'date', // param base name
+            'string', // openApiType
+            '', // style
+            false, // explode
+            false, // required
+        ) ?? []);
 
         // header params
         if ($xIBMClientId !== null) {

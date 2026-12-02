@@ -16,7 +16,7 @@ declare(strict_types=1);
 /**
  * Production.
  *
- * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The exception is the 'Download Statement' operation with the limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
+ * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  Not covered by the original bank documentation (observed empirically): a certificate that is still X.509-valid and whose PKCS#12 password is correct can still be rejected by the API. In that case every mTLS operation returns HTTP **401** with JSON body `{\"error\":\"UNAUTHORISED\",\"error_description\":\"<reason>\"}`. Observed `error_description` values: - `Certificate is terminated` — the certificate was revoked/terminated in Internet Banking - `Certificate is blocked` — the yearly automatic block; the user must unblock it in Internet Banking Do not treat a readable `.p12` file or unexpired `notAfter` as proof that the API will accept the certificate.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The 'Get Transaction List' operation is limited to 4 requests per client per sliding second. The 'Download Statement' operation has limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  Not covered by this specification (observed empirically, not documented by Raiffeisenbank): when the API gateway itself is down rather than rejecting an individual request, every endpoint returns HTTP 500 together with an `outage: yes` response header, regardless of account/certificate/client - this is distinguishable from a per-request 500 caused by bad input or a transient backend error, which does not carry this header.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
  *
  * The version of the OpenAPI document: 1.1.20240910
  * Contact: info@vitexsoftware.cz
@@ -71,9 +71,9 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
      *
      * @var string[]
      *
-     * @phpstan-var array<string, string|null>
+     * @phpstan-var array<string, null|string>
      *
-     * @psalm-var array<string, string|null>
+     * @psalm-var array<string, null|string>
      */
     protected static array $openAPIFormats = [
         'error' => null,
@@ -259,6 +259,10 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
     {
         $invalidProperties = [];
 
+        if ($this->container['error'] === null) {
+            $invalidProperties[] = "'error' can't be null";
+        }
+
         $allowedValues = $this->getErrorAllowableValues();
 
         if (null !== $this->container['error'] && !\in_array($this->container['error'], $allowedValues, true)) {
@@ -267,6 +271,10 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
                 $this->container['error'],
                 implode("', '", $allowedValues),
             );
+        }
+
+        if ($this->container['errorDescription'] === null) {
+            $invalidProperties[] = "'errorDescription' can't be null";
         }
 
         return $invalidProperties;
@@ -286,7 +294,7 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
     /**
      * Gets error.
      *
-     * @return null|string
+     * @return string
      */
     public function getError()
     {
@@ -296,7 +304,7 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
     /**
      * Sets error.
      *
-     * @param null|string $error error
+     * @param string $error error
      *
      * @return self
      */
@@ -309,13 +317,11 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
         $allowedValues = $this->getErrorAllowableValues();
 
         if (!\in_array($error, $allowedValues, true)) {
-            throw new \InvalidArgumentException(
-                sprintf(
-                    "Invalid value '%s' for 'error', must be one of '%s'",
-                    $error,
-                    implode("', '", $allowedValues),
-                ),
-            );
+            throw new \InvalidArgumentException(sprintf(
+                "Invalid value '%s' for 'error', must be one of '%s'",
+                $error,
+                implode("', '", $allowedValues),
+            ));
         }
 
         $this->container['error'] = $error;
@@ -326,7 +332,7 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
     /**
      * Gets errorDescription.
      *
-     * @return null|string
+     * @return string
      */
     public function getErrorDescription()
     {
@@ -336,7 +342,7 @@ class GetBalance401Response implements \ArrayAccess, \JsonSerializable, \Stringa
     /**
      * Sets errorDescription.
      *
-     * @param null|string $errorDescription errorDescription
+     * @param string $errorDescription Human-readable reason from the API gateway. Observed values include `Certificate is terminated` (revoked in Internet Banking) and `Certificate is blocked` (yearly automatic block).
      *
      * @return self
      */

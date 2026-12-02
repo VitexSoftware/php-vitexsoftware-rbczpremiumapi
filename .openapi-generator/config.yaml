@@ -7,7 +7,7 @@ additionalProperties:
   RepoId: php-vitexsoftware-rbczpremiumapi
   infoEmail: info@vitexsoftware.cz
   allowUnicodeIdentifiers: true
-  artifactVersion: 1.5.7
+  artifactVersion: 1.7.0
   invokerPackage: VitexSoftware\Raiffeisenbank
   modelPackage: Model
   variableNamingConvention: camelCase
@@ -68,6 +68,9 @@ files:
   RateLimitStoreInterfaceTest.mustache:
     folder: test/RateLimit
     destinationFilename: RateLimitStoreInterfaceTest.php
+  RateLimitExceededExceptionTest.mustache:
+    folder: test/RateLimit
+    destinationFilename: RateLimitExceededExceptionTest.php
   SqlDialectTest.mustache:
     folder: test/RateLimit
     destinationFilename: SqlDialectTest.php

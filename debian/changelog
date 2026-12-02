@@ -1,3 +1,26 @@
+php-vitexsoftware-rbczpremiumapi (1.7.0) UNRELEASED; urgency=medium
+
+  * Update OpenAPI spec from the RB developer portal (downloaded
+    2026-12-02, still labelled 1.1.20240910), keeping our empirical notes
+    (401 Certificate terminated/blocked, 500 + 'outage: yes').
+  * getTransactionList: new optional filters entryReference, variable and
+    creditDebitIndication (DBIT/CRDT). They are appended after $page, so
+    existing positional callers keep working.
+  * getBalance: new optional 'date' parameter, 'balanceDate' in the
+    response, new 400 response model.
+  * getBatchDetail: 202 (still processing) response model, errorCode /
+    errorDescription and 'combined' in the 200 response. The bank's
+    non-standard '200 (OK|minor ERROR|major ERROR)' variants are merged
+    into one valid 200 schema.
+  * Pace getTransactionList to 4 requests per second per certificate
+    (bank limit announced November 2026).
+  * Transactor: optional $filters passed to getTransactionList.
+  * Sync generator templates with the hand-maintained classes, so that a
+    regeneration no longer drops maxWaitSeconds or the ApiException-based
+    RateLimitExceededException.
+
+ -- vitex <info@vitexsoftware.cz>  Wed, 02 Dec 2026 13:30:00 +0100
+
 php-vitexsoftware-rbczpremiumapi (1.6.0) unstable; urgency=medium
 
   * Detect RB gateway-wide outage (HTTP 500 with 'outage: yes' header)

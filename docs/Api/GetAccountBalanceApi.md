@@ -10,11 +10,12 @@ Method | HTTP request | Description
 ## `getBalance()`
 
 ```php
+getBalance( $xRequestId, $accountNumber,  $date): \VitexSoftware\Raiffeisenbank\Model\GetBalance200Response
 ```
 
 
 
-Get balance for given accounts.  Balance can be of one of the following types in this table:  | Abbreviation  | Balance type      | Description                                                                                        |  | ------------- | ----------------- | -------------------------------------------------------------------------------------------------- | | CLAV          | Available balance | Available balance on the account in the time of the response to the request with credit limit      | | CLBD          | Booking balance   | Actual accounting balance on the account                                                           | | CLAB          | Actual balance    | Available balance on the account in the time of the response to the request without credit limit   | | BLCK          | Blocked balance   | Sum of blocked amounts on the account                                                              |
+Get balance for given accounts. In addition, balances must not be older than 90 days and must not be dated in the future – see request parameter `date`.  Balance can be of one of the following types in this table:  | Abbreviation  | Balance type      | Description                                                                                        |  | ------------- | ----------------- | -------------------------------------------------------------------------------------------------- | | CLAV          | Available balance | Available balance on the account in the time of the response to the request with credit limit      | | CLBD          | Booking balance   | Actual accounting balance on the account                                                           | | CLAB          | Actual balance    | Available balance on the account in the time of the response to the request without credit limit   | | BLCK          | Blocked balance   | Sum of blocked amounts on the account                                                              |
 
 ### Example
 
@@ -31,8 +32,10 @@ $apiInstance = new VitexSoftware\Raiffeisenbank\Api\GetAccountBalanceApi(
 );
 $xRequestId = 'xRequestId_example'; // string | Unique request id provided by consumer application for reference and auditing.
 $accountNumber = 'accountNumber_example'; // string | The number of account without prefix and bankCode
+$date = new \DateTime('2013-10-20T19:20:30+01:00'); // \DateTime | Defines date until which balance transactions will be requested. Example values - 2026-08-20
 
 try {
+    $result = $apiInstance->getBalance( $xRequestId, $accountNumber,  $date);
     print_r($result);
 } catch (Exception $e) {
     echo 'Exception when calling GetAccountBalanceApi->getBalance: ', $e->getMessage(), PHP_EOL;
@@ -45,6 +48,7 @@ Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **xRequestId** | **string**| Unique request id provided by consumer application for reference and auditing. |
  **accountNumber** | **string**| The number of account without prefix and bankCode |
+ **date** | **\DateTime**| Defines date until which balance transactions will be requested. Example values - 2026-08-20 | [optional]
 
 ### Return type
 

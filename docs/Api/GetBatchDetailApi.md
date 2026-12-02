@@ -14,7 +14,7 @@ Method | HTTP request | Description
 
 
 
-Getting details about state of processing of imported batch file and created batch transactions.  All possible batch `status` values are: DRAFT, ERROR, FOR_SIGN, VERIFIED, PASSING_TO_BANK, PASSED, PASSED_TO_BANK_WITH_ERROR, UNDISCLOSED
+Getting details about state of processing of imported batch file and created batch transactions.   - All possible batch `BatchFileStatus` values in BatchItems are: OK, UPLOADED, PROCESSING, ERROR  - All possible batch `status` values in BatchItems are: DRAFT, ERROR, FOR_SIGN, VERIFIED, PASSING_TO_BANK, PASSED, PASSED_TO_BANK_WITH_ERROR, UNDISCLOSED  - All possible `batchType` values are: DPO, FPO, DD, SEPA
 
 ### Example
 

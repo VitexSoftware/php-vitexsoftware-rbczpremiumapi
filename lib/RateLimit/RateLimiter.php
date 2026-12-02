@@ -85,6 +85,41 @@ class RateLimiter
         fclose($handle);
     }
     /**
+     * Space out calls of one operation so they never exceed its own per-second limit.
+     *
+     * Raiffeisenbank caps some operations below the general 10 req/s, e.g. 'Get Transaction
+     * List' at 4 req/s (announced November 2026). The bank's X-RateLimit-* headers only report
+     * the quota of the last operation called, so the per-certificate counters cannot track that
+     * lower cap. This method remembers when the operation was last called for the client and
+     * sleeps for the rest of the minimal interval (at most 1/$perSecond s, i.e. 250 ms for
+     * 4 req/s). It always sleeps, even when wait mode is off, because the delay is sub-second.
+     *
+     * Call it while holding {@see acquireLock()} for the same client, so the read-sleep-write
+     * of the timestamp file is serialized across processes.
+     *
+     * @param string $clientId  client identifier (certificate fingerprint)
+     * @param string $operation operation name, e.g. 'getTransactionList'
+     * @param int    $perSecond maximal number of calls of this operation per second; 0 disables pacing
+     */
+    public function paceOperation(string $clientId, string $operation, int $perSecond): void
+    {
+        if ($perSecond <= 0) {
+            return;
+        }
+
+        $safeId = preg_replace('/[^a-zA-Z0-9_.-]/', '_', $clientId.'_'.$operation);
+        $stampFile = $this->lockDir.'/rbczpremiumapi_'.$safeId.'.last';
+        $last = is_readable($stampFile) ? (float) file_get_contents($stampFile) : 0.0;
+        $wait = $last + (1.0 / $perSecond) - microtime(true);
+
+        if ($wait > 0) {
+            usleep((int) ceil($wait * 1000000));
+        }
+
+        file_put_contents($stampFile, sprintf('%.6F', microtime(true)), \LOCK_EX);
+    }
+
+    /**
      * Indicates whether the limiter is configured to wait when a rate limit is exceeded.
      *
      * @return bool `true` if the limiter waits until the rate-limit window expires, `false` otherwise

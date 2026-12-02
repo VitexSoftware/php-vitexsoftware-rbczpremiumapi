@@ -189,4 +189,36 @@ class RateLimiterTest extends TestCase
             @unlink($match);
         }
     }
+
+    public function testPaceOperationSpacesCallsOfLimitedOperation(): void
+    {
+        $mockStore = $this->createMock(RateLimitStoreInterface::class);
+        $lockDir = sys_get_temp_dir().'/rbpace_'.uniqid('', true);
+        mkdir($lockDir);
+        $limiter = new RateLimiter($mockStore, false, $lockDir);
+
+        $start = microtime(true);
+        $limiter->paceOperation('cert', 'getTransactionList', 4);
+        $limiter->paceOperation('cert', 'getTransactionList', 4);
+        $limiter->paceOperation('cert', 'getTransactionList', 4);
+        $elapsed = microtime(true) - $start;
+
+        // three calls at 4 req/s need at least two 250 ms gaps
+        $this->assertGreaterThanOrEqual(0.49, $elapsed);
+
+        array_map('unlink', glob($lockDir.'/*'));
+        rmdir($lockDir);
+    }
+
+    public function testPaceOperationDisabledWithZeroLimit(): void
+    {
+        $mockStore = $this->createMock(RateLimitStoreInterface::class);
+        $lockDir = sys_get_temp_dir().'/rbpace_'.uniqid('', true);
+        mkdir($lockDir);
+        $limiter = new RateLimiter($mockStore, false, $lockDir);
+
+        $limiter->paceOperation('cert', 'other', 0);
+        $this->assertEmpty(glob($lockDir.'/*'), 'No timestamp file is written when pacing is disabled');
+        rmdir($lockDir);
+    }
 }
