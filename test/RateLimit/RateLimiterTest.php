@@ -134,7 +134,7 @@ class RateLimiterTest extends TestCase
             ->willReturn(['remaining' => 5, 'timestamp' => time() - 10]);
         $mockStore->expects($this->once())
             ->method('set')
-            ->with(RateLimiter::GLOBAL_CLIENT_ID, 'second', 1, $this->isType('int'));
+            ->with(RateLimiter::GLOBAL_CLIENT_ID, 'second', 1, $this->isInt());
 
         $limiter = new RateLimiter($mockStore, false, null, 5);
         $limiter->checkGlobalBeforeRequest();
