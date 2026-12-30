@@ -1,7 +1,8 @@
 #!groovy
 
-String[] distributions = ['debian:bookworm', 'debian:trixie', 'debian:forky',
-// 
+// debian:forky is temporarily off: it ships Guzzle 8, the library supports only Guzzle 7.
+// Restore it once spoje#20957 is done.
+String[] distributions = ['debian:bookworm', 'debian:trixie',
 'ubuntu:jammy', 'ubuntu:noble', 'ubuntu:resolute']
 
 String vendor = 'vitexsoftware'
