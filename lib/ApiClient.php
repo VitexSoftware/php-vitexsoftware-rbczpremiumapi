@@ -27,6 +27,15 @@ use VitexSoftware\Raiffeisenbank\RateLimit\RateLimitExceededException;
 class ApiClient extends \GuzzleHttp\Client
 {
     /**
+     * Operations limited below the general 10 requests per second (per certificate).
+     *
+     * @var array<string, int>
+     */
+    public const OPERATION_LIMITS_PER_SECOND = [
+        'getTransactionList' => 4,
+    ];
+
+    /**
      * ClientID obtained from Developer Portal - when you registered your app with us.
      */
     protected string $xIBMClientId = '';
@@ -328,6 +337,7 @@ class ApiClient extends \GuzzleHttp\Client
 
         try {
             $this->rateLimiter->checkBeforeRequest($certFingerprint);
+            $this->paceOperation($certFingerprint, $request);
             $this->throttleGlobally();
 
             $response = $this->sendAllowingErrorStatus($request, $options);
@@ -348,6 +358,7 @@ class ApiClient extends \GuzzleHttp\Client
             if ($statusCode === 429) { // 429 Too Many Requests
                 if ($this->rateLimiter->isWaitMode()) {
                     $this->rateLimiter->checkBeforeRequest($certFingerprint);
+                    $this->paceOperation($certFingerprint, $request);
                     $this->throttleGlobally();
                     $response = $this->sendAllowingErrorStatus($request, $options);
 
@@ -375,6 +386,32 @@ class ApiClient extends \GuzzleHttp\Client
             return $response;
         } finally {
             $this->rateLimiter->releaseLock($lock);
+        }
+    }
+
+    /**
+     * Name of the operation a request calls, when that operation has its own lower
+     * per-second limit (see {@see OPERATION_LIMITS_PER_SECOND}); null otherwise.
+     */
+    public static function limitedOperationOf(\Psr\Http\Message\RequestInterface $request): ?string
+    {
+        if ($request->getMethod() === 'GET' && preg_match('#/rbcz/premium/(api|mock)/accounts/[^/]+/[^/]+/transactions$#', $request->getUri()->getPath())) {
+            return 'getTransactionList';
+        }
+
+        return null;
+    }
+
+    /**
+     * Keep an operation with its own lower limit (e.g. getTransactionList, 4 req/s)
+     * under that limit; other operations pass through unchanged.
+     */
+    private function paceOperation(string $certFingerprint, \Psr\Http\Message\RequestInterface $request): void
+    {
+        $operation = self::limitedOperationOf($request);
+
+        if ($operation !== null) {
+            $this->rateLimiter->paceOperation($certFingerprint, $operation, self::OPERATION_LIMITS_PER_SECOND[$operation]);
         }
     }
 

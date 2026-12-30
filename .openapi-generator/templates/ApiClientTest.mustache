@@ -143,4 +143,12 @@ class ApiClientTest extends TestCase
         $this->expectException(\GuzzleHttp\Exception\ConnectException::class);
         $client->send(new Request('POST', 'https://api.rb.cz/rbcz/premium/api/accounts/statements/download'));
     }
+
+    public function testLimitedOperationOfRecognisesTransactionList(): void
+    {
+        $this->assertSame('getTransactionList', ApiClient::limitedOperationOf(new Request('GET', 'https://api.rb.cz/rbcz/premium/api/accounts/1234567890/CZK/transactions?from=2026-12-01&to=2026-12-02')));
+        $this->assertSame('getTransactionList', ApiClient::limitedOperationOf(new Request('GET', 'https://api.rb.cz/rbcz/premium/mock/accounts/1234567890/CZK/transactions')));
+        $this->assertNull(ApiClient::limitedOperationOf(new Request('GET', 'https://api.rb.cz/rbcz/premium/api/accounts/1234567890/balance')));
+        $this->assertNull(ApiClient::limitedOperationOf(new Request('GET', 'https://api.rb.cz/rbcz/premium/api/accounts')));
+    }
 }

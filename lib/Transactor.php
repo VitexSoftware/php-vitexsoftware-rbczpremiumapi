@@ -23,6 +23,16 @@ namespace VitexSoftware\Raiffeisenbank;
 class Transactor extends ApiClient
 {
     /**
+     * Optional server-side filters for getTransactions().
+     *
+     * Keys: 'entryReference' (unique transaction id), 'variable' (variable symbol),
+     * 'creditDebitIndication' ('DBIT' or 'CRDT').
+     *
+     * @var array<string, string>
+     */
+    public array $filters = [];
+
+    /**
      * Transaction Handler.
      *
      * @param array $options
@@ -46,7 +56,7 @@ class Transactor extends ApiClient
 
         try {
             do {
-                $result = $apiInstance->getTransactionList($this->getxRequestId(), $this->getDataValue('account'), $this->getCurrencyCode(), $this->since->format(self::$dateTimeFormat), $this->until->format(self::$dateTimeFormat), $page);
+                $result = $apiInstance->getTransactionList($this->getxRequestId(), $this->getDataValue('account'), $this->getCurrencyCode(), $this->since->format(self::$dateTimeFormat), $this->until->format(self::$dateTimeFormat), $page, $this->filters['entryReference'] ?? null, $this->filters['variable'] ?? null, $this->filters['creditDebitIndication'] ?? null);
 
                 if (empty($result)) {
                     $this->addStatusMessage(sprintf(_('No transactions from %s to %s'), $this->since->format(self::$dateTimeFormat), $this->until->format(self::$dateTimeFormat)));

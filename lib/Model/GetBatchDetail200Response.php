@@ -16,7 +16,7 @@ declare(strict_types=1);
 /**
  * Production.
  *
- * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The exception is the 'Download Statement' operation with the limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
+ * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  Not covered by the original bank documentation (observed empirically): a certificate that is still X.509-valid and whose PKCS#12 password is correct can still be rejected by the API. In that case every mTLS operation returns HTTP **401** with JSON body `{\"error\":\"UNAUTHORISED\",\"error_description\":\"<reason>\"}`. Observed `error_description` values: - `Certificate is terminated` — the certificate was revoked/terminated in Internet Banking - `Certificate is blocked` — the yearly automatic block; the user must unblock it in Internet Banking Do not treat a readable `.p12` file or unexpired `notAfter` as proof that the API will accept the certificate.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The 'Get Transaction List' operation is limited to 4 requests per client per sliding second. The 'Download Statement' operation has limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  Not covered by this specification (observed empirically, not documented by Raiffeisenbank): when the API gateway itself is down rather than rejecting an individual request, every endpoint returns HTTP 500 together with an `outage: yes` response header, regardless of account/certificate/client - this is distinguishable from a per-request 500 caused by bad input or a transient backend error, which does not carry this header.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
  *
  * The version of the OpenAPI document: 1.1.20240910
  * Contact: info@vitexsoftware.cz
@@ -48,11 +48,11 @@ use VitexSoftware\Raiffeisenbank\ObjectSerializer;
 class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Stringable, ModelInterface
 {
     public const DISCRIMINATOR = null;
-    public const BATCH_FILE_STATUS_DELETED = 'DELETED';
     public const BATCH_FILE_STATUS_OK = 'OK';
+    public const BATCH_FILE_STATUS_ERROR = 'ERROR';
     public const BATCH_FILE_STATUS_UPLOADED = 'UPLOADED';
     public const BATCH_FILE_STATUS_PROCESSING = 'PROCESSING';
-    public const BATCH_FILE_STATUS_ERROR = 'ERROR';
+    public const BATCH_FILE_STATUS_DELETED = 'DELETED';
 
     /**
      * The original name of the model.
@@ -68,6 +68,9 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         'batchName' => 'string',
         'batchFileStatus' => 'string',
         'createDate' => '\DateTime',
+        'combined' => 'bool',
+        'errorCode' => 'string',
+        'errorDescription' => 'string',
         'batchItems' => '\VitexSoftware\Raiffeisenbank\Model\GetBatchDetail200ResponseBatchItemsInner[]',
     ];
 
@@ -76,14 +79,17 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
      *
      * @var string[]
      *
-     * @phpstan-var array<string, string|null>
+     * @phpstan-var array<string, null|string>
      *
-     * @psalm-var array<string, string|null>
+     * @psalm-var array<string, null|string>
      */
     protected static array $openAPIFormats = [
         'batchName' => null,
         'batchFileStatus' => null,
         'createDate' => 'date',
+        'combined' => null,
+        'errorCode' => null,
+        'errorDescription' => null,
         'batchItems' => null,
     ];
 
@@ -96,6 +102,9 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         'batchName' => false,
         'batchFileStatus' => false,
         'createDate' => false,
+        'combined' => false,
+        'errorCode' => false,
+        'errorDescription' => false,
         'batchItems' => false,
     ];
 
@@ -116,6 +125,9 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         'batchName' => 'batchName',
         'batchFileStatus' => 'batchFileStatus',
         'createDate' => 'createDate',
+        'combined' => 'combined',
+        'errorCode' => 'errorCode',
+        'errorDescription' => 'errorDescription',
         'batchItems' => 'batchItems',
     ];
 
@@ -128,6 +140,9 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         'batchName' => 'setBatchName',
         'batchFileStatus' => 'setBatchFileStatus',
         'createDate' => 'setCreateDate',
+        'combined' => 'setCombined',
+        'errorCode' => 'setErrorCode',
+        'errorDescription' => 'setErrorDescription',
         'batchItems' => 'setBatchItems',
     ];
 
@@ -140,6 +155,9 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         'batchName' => 'getBatchName',
         'batchFileStatus' => 'getBatchFileStatus',
         'createDate' => 'getCreateDate',
+        'combined' => 'getCombined',
+        'errorCode' => 'getErrorCode',
+        'errorDescription' => 'getErrorDescription',
         'batchItems' => 'getBatchItems',
     ];
 
@@ -161,6 +179,9 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         $this->setIfExists('batchName', $data ?? [], null);
         $this->setIfExists('batchFileStatus', $data ?? [], null);
         $this->setIfExists('createDate', $data ?? [], null);
+        $this->setIfExists('combined', $data ?? [], null);
+        $this->setIfExists('errorCode', $data ?? [], null);
+        $this->setIfExists('errorDescription', $data ?? [], null);
         $this->setIfExists('batchItems', $data ?? [], null);
     }
 
@@ -262,11 +283,11 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
     public function getBatchFileStatusAllowableValues()
     {
         return [
-            self::BATCH_FILE_STATUS_DELETED,
             self::BATCH_FILE_STATUS_OK,
+            self::BATCH_FILE_STATUS_ERROR,
             self::BATCH_FILE_STATUS_UPLOADED,
             self::BATCH_FILE_STATUS_PROCESSING,
-            self::BATCH_FILE_STATUS_ERROR,
+            self::BATCH_FILE_STATUS_DELETED,
         ];
     }
 
@@ -278,6 +299,14 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
     public function listInvalidProperties()
     {
         $invalidProperties = [];
+
+        if ($this->container['batchName'] === null) {
+            $invalidProperties[] = "'batchName' can't be null";
+        }
+
+        if ($this->container['batchFileStatus'] === null) {
+            $invalidProperties[] = "'batchFileStatus' can't be null";
+        }
 
         $allowedValues = $this->getBatchFileStatusAllowableValues();
 
@@ -306,7 +335,7 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
     /**
      * Gets batchName.
      *
-     * @return null|string
+     * @return string
      */
     public function getBatchName()
     {
@@ -316,7 +345,7 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
     /**
      * Sets batchName.
      *
-     * @param null|string $batchName Batch name
+     * @param string $batchName Batch name
      *
      * @return self
      */
@@ -334,7 +363,7 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
     /**
      * Gets batchFileStatus.
      *
-     * @return null|string
+     * @return string
      */
     public function getBatchFileStatus()
     {
@@ -344,7 +373,7 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
     /**
      * Sets batchFileStatus.
      *
-     * @param null|string $batchFileStatus Status of batch file import
+     * @param string $batchFileStatus Status of batch file import
      *
      * @return self
      */
@@ -357,13 +386,11 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         $allowedValues = $this->getBatchFileStatusAllowableValues();
 
         if (!\in_array($batchFileStatus, $allowedValues, true)) {
-            throw new \InvalidArgumentException(
-                sprintf(
-                    "Invalid value '%s' for 'batchFileStatus', must be one of '%s'",
-                    $batchFileStatus,
-                    implode("', '", $allowedValues),
-                ),
-            );
+            throw new \InvalidArgumentException(sprintf(
+                "Invalid value '%s' for 'batchFileStatus', must be one of '%s'",
+                $batchFileStatus,
+                implode("', '", $allowedValues),
+            ));
         }
 
         $this->container['batchFileStatus'] = $batchFileStatus;
@@ -395,6 +422,90 @@ class GetBatchDetail200Response implements \ArrayAccess, \JsonSerializable, \Str
         }
 
         $this->container['createDate'] = $createDate;
+
+        return $this;
+    }
+
+    /**
+     * Gets combined.
+     *
+     * @return null|bool
+     */
+    public function getCombined()
+    {
+        return $this->container['combined'];
+    }
+
+    /**
+     * Sets combined.
+     *
+     * @param null|bool $combined Combined payments
+     *
+     * @return self
+     */
+    public function setCombined($combined)
+    {
+        if (null === $combined) {
+            throw new \InvalidArgumentException('non-nullable combined cannot be null');
+        }
+
+        $this->container['combined'] = $combined;
+
+        return $this;
+    }
+
+    /**
+     * Gets errorCode.
+     *
+     * @return null|string
+     */
+    public function getErrorCode()
+    {
+        return $this->container['errorCode'];
+    }
+
+    /**
+     * Sets errorCode.
+     *
+     * @param null|string $errorCode Error code in case batch file import failed (major ERROR only)
+     *
+     * @return self
+     */
+    public function setErrorCode($errorCode)
+    {
+        if (null === $errorCode) {
+            throw new \InvalidArgumentException('non-nullable errorCode cannot be null');
+        }
+
+        $this->container['errorCode'] = $errorCode;
+
+        return $this;
+    }
+
+    /**
+     * Gets errorDescription.
+     *
+     * @return null|string
+     */
+    public function getErrorDescription()
+    {
+        return $this->container['errorDescription'];
+    }
+
+    /**
+     * Sets errorDescription.
+     *
+     * @param null|string $errorDescription Error description in case batch file import failed (major ERROR only)
+     *
+     * @return self
+     */
+    public function setErrorDescription($errorDescription)
+    {
+        if (null === $errorDescription) {
+            throw new \InvalidArgumentException('non-nullable errorDescription cannot be null');
+        }
+
+        $this->container['errorDescription'] = $errorDescription;
 
         return $this;
     }

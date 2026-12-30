@@ -22,6 +22,10 @@ node() {
     ansiColor('xterm') {
         stage('SCM Checkout') {
             checkout scm
+            // Checked out once here; every parallel branch below unstashes
+            // this instead of hitting GitHub again, so a wide build matrix
+            // costs one clone instead of one per branch.
+            stash name: 'src', useDefaultExcludes: false
         }
     }
 }
@@ -39,10 +43,19 @@ distributions.each { distro ->
         def artifacts = []
         def buildVer = ''
 
+        // /var/lib/jenkins is shared over NFS by the nodes (Jenkins, boys) that lock a workspace
+        // separately: two branches of one build could get the same directory and clobber each
+        // other's checkout (AccessDeniedException on .git). Own directory per branch.
         node {
+            ws('branches/' + env.JOB_NAME.replace('/', '_') + '_' + distroCode + '_' + env.BUILD_NUMBER) {
             ansiColor('xterm') {
                 stage('Checkout ' + distroName) {
-                    checkout scm
+                    sh 'sudo chown -R jenkins:jenkins . 2>/dev/null || true'
+                    // The first branch shares the SCM Checkout workspace and its read-only
+                    // .git packs cannot be overwritten by unstash. Empty the directory in
+                    // place (deleteDir() races with delayed unlink on NFS workspaces).
+                    sh 'find . -mindepth 1 -delete 2>/dev/null || true'
+                    unstash 'src'
                     def imageName = vendor + '/' + distro
                     buildImage = docker.image(imageName)
                     sh 'git checkout debian/changelog'
@@ -150,6 +163,9 @@ distributions.each { distro ->
                     }
                 }
             }
+            // branch done: leave no checkout behind (root-owned files from the container too)
+            sh 'sudo rm -rf "$WORKSPACE"/* "$WORKSPACE"/.[!.]* 2>/dev/null || true'
+            }
         }
     }
 }
@@ -157,7 +173,7 @@ distributions.each { distro ->
 
 parallel branches
 
-node {
+node('aptly') {
     stage('Publish to Aptly') {
 	publishDebToAptly()
     }

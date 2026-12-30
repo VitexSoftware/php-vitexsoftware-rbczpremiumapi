@@ -14,7 +14,7 @@ Method | HTTP request | Description
 
 
 
-Download the selected statement.  Returns one of the following `Content-type` header values depending on  the downloaded document type: <code>application/pdf</code>, <code>application/xml</code>, <code>text/mt940</code>, <code>application/json</code> (in case of an error).
+Download the selected statement.  Returns one of the following `Content-type` header values depending on the downloaded document type: <code>application/pdf</code>, <code>application/xml</code>, <code>text/mt940</code>, <code>application/json</code> (in case of an error).  Supported formats and versions by Premium API are: - PDF - MT940 - Camt.053 (XML)
 
 ### Example
 

@@ -16,7 +16,7 @@ declare(strict_types=1);
 /**
  * Production.
  *
- * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The exception is the 'Download Statement' operation with the limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
+ * ##### API Overview - Accounts list and balance - Transaction overview (also for saving accounts) - Payments import - Statement list and download - FX rates  ##### Authentication Before making a call to Premium API, you need to register your app at our _Developer portal_. This is where you get the **ClientID** that your application must send in the request as `X-IBM-Client-Id`. This is the key that grants your app access to the API.  However, this may not be enough. Your application needs to use mTLS to call most operations here. Thus, you not only need _https_ but also a client certificate issued by us. The exception is two operations for FX rates that are accessible also without a client certificate.  Each bank client/user can issue several certificates. Each certificate can permit different sets of operations (http methods) on different bank accounts. All this must be configured in Internet Banking first by each bank client/user (bank clients need to look under _Settings_ and do not forget to download the certificate at the last step). The certificate is downloaded in **PKCS#12** format as **\\*.p12** file and protected by a password chosen by the bank client/user. Yes, your app needs the password as well to get use of the **\\*p12** file for establishing mTLS connection to the bank.  Client certificates issued in Internet Banking for bank clients/users have limited validity (e.g. **5 years**). However, **each year** certificates are automatically blocked and bank client/user must unblock them in Internet Banking. It is possible to do it in advance and prolong the time before the certificate is blocked. Your app should be prepared for these scenarios and it should communicate such cases to your user in advance to provide seamless service and high user-experience of your app.  Not covered by the original bank documentation (observed empirically): a certificate that is still X.509-valid and whose PKCS#12 password is correct can still be rejected by the API. In that case every mTLS operation returns HTTP **401** with JSON body `{\"error\":\"UNAUTHORISED\",\"error_description\":\"<reason>\"}`. Observed `error_description` values: - `Certificate is terminated` — the certificate was revoked/terminated in Internet Banking - `Certificate is blocked` — the yearly automatic block; the user must unblock it in Internet Banking Do not treat a readable `.p12` file or unexpired `notAfter` as proof that the API will accept the certificate.  ##### Rate Limiting The number of requests in each API operation is limited to 10 per client per sliding second and 5000 per client per sliding day. The 'Get Transaction List' operation is limited to 4 requests per client per sliding second. The 'Download Statement' operation has limits lowered to 5 per client per sliding second and 1500 per client per sliding day. This is because it transports potentially sizeable binary files. The consumer must be able to handle HTTP status 429 in case of exceeding these limits.  Response headers `X-RateLimit-Limit-Second` and `X-RateLimit-Limit-Day` show the actual limits configured for the specific operation. Response headers `X-RateLimit-Remaining-Second` and `X-RateLimit-Remaining-Day` are returned to help prevent the limits from being exceeded.  ##### Notes Be aware, that in certain error situations, API can return specific error structures along with 5xx status code, which is not explicitely defined below.  Not covered by this specification (observed empirically, not documented by Raiffeisenbank): when the API gateway itself is down rather than rejecting an individual request, every endpoint returns HTTP 500 together with an `outage: yes` response header, regardless of account/certificate/client - this is distinguishable from a per-request 500 caused by bad input or a transient backend error, which does not carry this header.  ##### Quick Start Client Feel free to download a <a href=\"assets/PremiumApiClient.java\" download>simple Java client</a> that gives you quick access to our API.
  *
  * The version of the OpenAPI document: 1.1.20240910
  * Contact: info@vitexsoftware.cz
@@ -193,22 +193,25 @@ class GetTransactionListApi
     /**
      * Operation getTransactionList.
      *
-     * @param string    $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string    $accountNumber Account number for which to get list of transactions in national format without 0 padding. (required)
-     * @param string    $currencyCode  Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
-     * @param \DateTime $from          Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
-     * @param \DateTime $to            Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
-     * @param null|int  $page          Page number to be requested. The first page is 1. (optional)
-     * @param string    $contentType   The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
+     * @param string      $xRequestId            Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string      $accountNumber         Account number for which to get list of transactions in national format without 0 padding. (required)
+     * @param string      $currencyCode          Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
+     * @param \DateTime   $from                  Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
+     * @param \DateTime   $to                    Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
+     * @param null|int    $page                  Page number to be requested. The first page is 1. (optional)
+     * @param null|string $entryReference        Filters transactions by unique transaction identification. (optional)
+     * @param null|string $variable              Filters transactions by variable symbol. (optional)
+     * @param null|string $creditDebitIndication Filters transactions by debit (DBIT) or credit (CRDT) indication. Only DBIT and CRDT are accepted. (optional)
+     * @param string      $contentType           The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      * @throws \VitexSoftware\Raiffeisenbank\ApiException on non-2xx response or if the response body is not in the expected format
      *
      * @return \VitexSoftware\Raiffeisenbank\Model\GetBalance401Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance403Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance404Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance429Response|\VitexSoftware\Raiffeisenbank\Model\GetTransactionList200Response|\VitexSoftware\Raiffeisenbank\Model\GetTransactionList400Response
      */
-    public function getTransactionList($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, string $contentType = self::contentTypes['getTransactionList'][0])
+    public function getTransactionList($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, $entryReference = null, $variable = null, $creditDebitIndication = null, string $contentType = self::contentTypes['getTransactionList'][0])
     {
-        [$response] = $this->getTransactionListWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $contentType);
+        [$response] = $this->getTransactionListWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $entryReference, $variable, $creditDebitIndication, $contentType);
 
         return $response;
     }
@@ -216,22 +219,25 @@ class GetTransactionListApi
     /**
      * Operation getTransactionListWithHttpInfo.
      *
-     * @param string    $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string    $accountNumber Account number for which to get list of transactions in national format without 0 padding. (required)
-     * @param string    $currencyCode  Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
-     * @param \DateTime $from          Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
-     * @param \DateTime $to            Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
-     * @param null|int  $page          Page number to be requested. The first page is 1. (optional)
-     * @param string    $contentType   The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
+     * @param string      $xRequestId            Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string      $accountNumber         Account number for which to get list of transactions in national format without 0 padding. (required)
+     * @param string      $currencyCode          Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
+     * @param \DateTime   $from                  Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
+     * @param \DateTime   $to                    Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
+     * @param null|int    $page                  Page number to be requested. The first page is 1. (optional)
+     * @param null|string $entryReference        Filters transactions by unique transaction identification. (optional)
+     * @param null|string $variable              Filters transactions by variable symbol. (optional)
+     * @param null|string $creditDebitIndication Filters transactions by debit (DBIT) or credit (CRDT) indication. Only DBIT and CRDT are accepted. (optional)
+     * @param string      $contentType           The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      * @throws \VitexSoftware\Raiffeisenbank\ApiException on non-2xx response or if the response body is not in the expected format
      *
      * @return array of \VitexSoftware\Raiffeisenbank\Model\GetTransactionList200Response|\VitexSoftware\Raiffeisenbank\Model\GetTransactionList400Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance401Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance403Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance404Response|\VitexSoftware\Raiffeisenbank\Model\GetBalance429Response, HTTP status code, HTTP response headers (array of strings)
      */
-    public function getTransactionListWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, string $contentType = self::contentTypes['getTransactionList'][0])
+    public function getTransactionListWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, $entryReference = null, $variable = null, $creditDebitIndication = null, string $contentType = self::contentTypes['getTransactionList'][0])
     {
-        $request = $this->getTransactionListRequest($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $contentType);
+        $request = $this->getTransactionListRequest($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $entryReference, $variable, $creditDebitIndication, $contentType);
 
         try {
             $options = $this->createHttpClientOption();
@@ -538,47 +544,51 @@ class GetTransactionListApi
     /**
      * Operation getTransactionListAsync.
      *
-     * @param string    $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string    $accountNumber Account number for which to get list of transactions in national format without 0 padding. (required)
-     * @param string    $currencyCode  Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
-     * @param \DateTime $from          Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
-     * @param \DateTime $to            Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
-     * @param null|int  $page          Page number to be requested. The first page is 1. (optional)
-     * @param string    $contentType   The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
+     * @param string      $xRequestId            Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string      $accountNumber         Account number for which to get list of transactions in national format without 0 padding. (required)
+     * @param string      $currencyCode          Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
+     * @param \DateTime   $from                  Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
+     * @param \DateTime   $to                    Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
+     * @param null|int    $page                  Page number to be requested. The first page is 1. (optional)
+     * @param null|string $entryReference        Filters transactions by unique transaction identification. (optional)
+     * @param null|string $variable              Filters transactions by variable symbol. (optional)
+     * @param null|string $creditDebitIndication Filters transactions by debit (DBIT) or credit (CRDT) indication. Only DBIT and CRDT are accepted. (optional)
+     * @param string      $contentType           The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      *
      * @return \GuzzleHttp\Promise\PromiseInterface
      */
-    public function getTransactionListAsync($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, string $contentType = self::contentTypes['getTransactionList'][0])
+    public function getTransactionListAsync($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, $entryReference = null, $variable = null, $creditDebitIndication = null, string $contentType = self::contentTypes['getTransactionList'][0])
     {
-        return $this->getTransactionListAsyncWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $contentType)
-            ->then(
-                static function ($response) {
-                    return $response[0];
-                },
-            );
+        return $this->getTransactionListAsyncWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $entryReference, $variable, $creditDebitIndication, $contentType)
+            ->then(static function ($response) {
+                return $response[0];
+            });
     }
 
     /**
      * Operation getTransactionListAsyncWithHttpInfo.
      *
-     * @param string    $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string    $accountNumber Account number for which to get list of transactions in national format without 0 padding. (required)
-     * @param string    $currencyCode  Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
-     * @param \DateTime $from          Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
-     * @param \DateTime $to            Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
-     * @param null|int  $page          Page number to be requested. The first page is 1. (optional)
-     * @param string    $contentType   The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
+     * @param string      $xRequestId            Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string      $accountNumber         Account number for which to get list of transactions in national format without 0 padding. (required)
+     * @param string      $currencyCode          Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
+     * @param \DateTime   $from                  Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
+     * @param \DateTime   $to                    Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
+     * @param null|int    $page                  Page number to be requested. The first page is 1. (optional)
+     * @param null|string $entryReference        Filters transactions by unique transaction identification. (optional)
+     * @param null|string $variable              Filters transactions by variable symbol. (optional)
+     * @param null|string $creditDebitIndication Filters transactions by debit (DBIT) or credit (CRDT) indication. Only DBIT and CRDT are accepted. (optional)
+     * @param string      $contentType           The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      *
      * @return \GuzzleHttp\Promise\PromiseInterface
      */
-    public function getTransactionListAsyncWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, string $contentType = self::contentTypes['getTransactionList'][0])
+    public function getTransactionListAsyncWithHttpInfo($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, $entryReference = null, $variable = null, $creditDebitIndication = null, string $contentType = self::contentTypes['getTransactionList'][0])
     {
         $returnType = '\VitexSoftware\Raiffeisenbank\Model\GetTransactionList200Response';
-        $request = $this->getTransactionListRequest($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $contentType);
+        $request = $this->getTransactionListRequest($xRequestId, $accountNumber, $currencyCode, $from, $to, $page, $entryReference, $variable, $creditDebitIndication, $contentType);
 
         return $this->client
             ->sendAsync($request, $this->createHttpClientOption())
@@ -621,35 +631,34 @@ class GetTransactionListApi
     /**
      * Create request for operation 'getTransactionList'.
      *
-     * @param string    $xRequestId    Unique request id provided by consumer application for reference and auditing. (required)
-     * @param string    $accountNumber Account number for which to get list of transactions in national format without 0 padding. (required)
-     * @param string    $currencyCode  Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
-     * @param \DateTime $from          Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
-     * @param \DateTime $to            Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
-     * @param null|int  $page          Page number to be requested. The first page is 1. (optional)
-     * @param string    $contentType   The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
+     * @param string      $xRequestId            Unique request id provided by consumer application for reference and auditing. (required)
+     * @param string      $accountNumber         Account number for which to get list of transactions in national format without 0 padding. (required)
+     * @param string      $currencyCode          Currency code of the account in ISO-4217 standard (e.g. czk, eur, usd) (required)
+     * @param \DateTime   $from                  Defines date (and optionally time) from which transactions will be requested. If no time is specified then 00:00:00.0 (Central European  Time) will be used. Example values - 2021-08-01 or 2021-08-01T10:00:00.0Z (required)
+     * @param \DateTime   $to                    Defines date (and optionally time) until which transactions will be requested. If no time is specified then 23:59:59.999 (Central European  Time) will be used. Example values - 2021-08-02 or 2021-08-02T14:00:00.0Z (required)
+     * @param null|int    $page                  Page number to be requested. The first page is 1. (optional)
+     * @param null|string $entryReference        Filters transactions by unique transaction identification. (optional)
+     * @param null|string $variable              Filters transactions by variable symbol. (optional)
+     * @param null|string $creditDebitIndication Filters transactions by debit (DBIT) or credit (CRDT) indication. Only DBIT and CRDT are accepted. (optional)
+     * @param string      $contentType           The value for the Content-Type header. Check self::contentTypes['getTransactionList'] to see the possible values for this operation
      *
      * @throws \InvalidArgumentException
      *
      * @return \GuzzleHttp\Psr7\Request
      */
-    public function getTransactionListRequest($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, string $contentType = self::contentTypes['getTransactionList'][0])
+    public function getTransactionListRequest($xRequestId, $accountNumber, $currencyCode, $from, $to, $page = null, $entryReference = null, $variable = null, $creditDebitIndication = null, string $contentType = self::contentTypes['getTransactionList'][0])
     {
         $xIBMClientId = $this->getXIBMClientId();
         $pSUIPAddress = $this->SUIPAddress;
 
         // verify the required parameter 'xIBMClientId' is set
         if ($xIBMClientId === null || (\is_array($xIBMClientId) && \count($xIBMClientId) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $xIBMClientId when calling getTransactionList',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $xIBMClientId when calling getTransactionList');
         }
 
         // verify the required parameter 'xRequestId' is set
         if ($xRequestId === null || (\is_array($xRequestId) && \count($xRequestId) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $xRequestId when calling getTransactionList',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $xRequestId when calling getTransactionList');
         }
 
         if (\strlen((string) $xRequestId) > 60) {
@@ -662,9 +671,7 @@ class GetTransactionListApi
 
         // verify the required parameter 'accountNumber' is set
         if ($accountNumber === null || (\is_array($accountNumber) && \count($accountNumber) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $accountNumber when calling getTransactionList',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $accountNumber when calling getTransactionList');
         }
 
         if (\strlen((string) $accountNumber) > 10) {
@@ -677,9 +684,7 @@ class GetTransactionListApi
 
         // verify the required parameter 'currencyCode' is set
         if ($currencyCode === null || (\is_array($currencyCode) && \count($currencyCode) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $currencyCode when calling getTransactionList',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $currencyCode when calling getTransactionList');
         }
 
         if (\strlen((string) $currencyCode) > 3) {
@@ -692,16 +697,12 @@ class GetTransactionListApi
 
         // verify the required parameter 'from' is set
         if ($from === null || (\is_array($from) && \count($from) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $from when calling getTransactionList',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $from when calling getTransactionList');
         }
 
         // verify the required parameter 'to' is set
         if ($to === null || (\is_array($to) && \count($to) === 0)) {
-            throw new \InvalidArgumentException(
-                'Missing the required parameter $to when calling getTransactionList',
-            );
+            throw new \InvalidArgumentException('Missing the required parameter $to when calling getTransactionList');
         }
 
         if ($pSUIPAddress !== null && \strlen((string) $pSUIPAddress) > 39) {
@@ -751,6 +752,33 @@ class GetTransactionListApi
             $page,
             'page', // param base name
             'integer', // openApiType
+            '', // style
+            false, // explode
+            false, // required
+        ) ?? []);
+        // query params
+        $queryParams = array_merge($queryParams, ObjectSerializer::toQueryValue(
+            $entryReference,
+            'entryReference', // param base name
+            'string', // openApiType
+            '', // style
+            false, // explode
+            false, // required
+        ) ?? []);
+        // query params
+        $queryParams = array_merge($queryParams, ObjectSerializer::toQueryValue(
+            $variable,
+            'variable', // param base name
+            'string', // openApiType
+            '', // style
+            false, // explode
+            false, // required
+        ) ?? []);
+        // query params
+        $queryParams = array_merge($queryParams, ObjectSerializer::toQueryValue(
+            $creditDebitIndication,
+            'creditDebitIndication', // param base name
+            'string', // openApiType
             '', // style
             false, // explode
             false, // required
