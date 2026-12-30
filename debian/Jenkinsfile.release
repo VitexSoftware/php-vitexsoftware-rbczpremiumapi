@@ -1,6 +1,6 @@
 #!groovy
 
-String[] distributions = ['debian:bookworm', 'debian:trixie', 
+String[] distributions = ['debian:bookworm', 'debian:trixie', 'debian:forky',
 // 
 'ubuntu:jammy', 'ubuntu:noble', 'ubuntu:resolute']
 
@@ -22,6 +22,8 @@ node() {
         stage('SCM Checkout') {
             sh 'sudo chown -R jenkins:jenkins . || true'
             checkout scm
+            // Checked out once here; every parallel branch below unstashes this.
+            stash name: 'src', useDefaultExcludes: false
         }
     }
 }
@@ -39,10 +41,13 @@ distributions.each { distro ->
         def buildVer = ''
 
         node {
+          ws("${env.JOB_NAME}-${distroCode}") {
             ansiColor('xterm') {
                 stage('Checkout ' + distroName) {
-                    sh 'sudo chown -R jenkins:jenkins . || true'
-                    checkout scm
+                    sh 'sudo chown -R jenkins:jenkins . 2>/dev/null || true'
+                    // Empty the directory in place (deleteDir() races with delayed unlink on NFS).
+                    sh 'find . -mindepth 1 -delete 2>/dev/null || true'
+                    unstash 'src'
                     def imageName = vendor + '/' + imagePrefix + dist[0] + ':' + distroCode
                     buildImage = docker.image(imageName)
                     sh 'git checkout debian/changelog'
@@ -108,6 +113,7 @@ distributions.each { distro ->
                     }
                 }
             }
+          }
         }
     }
 }
