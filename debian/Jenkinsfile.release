@@ -1,7 +1,8 @@
 #!groovy
 
-String[] distributions = ['debian:bookworm', 'debian:trixie', 
-// 
+// debian:forky is temporarily off: it ships Guzzle 8, the library supports only Guzzle 7.
+// Restore it once spoje#20957 is done.
+String[] distributions = ['debian:bookworm', 'debian:trixie',
 'ubuntu:jammy', 'ubuntu:noble', 'ubuntu:resolute']
 
 String vendor = 'vitexsoftware'
@@ -22,6 +23,8 @@ node() {
         stage('SCM Checkout') {
             sh 'sudo chown -R jenkins:jenkins . || true'
             checkout scm
+            // Checked out once here; every parallel branch below unstashes this.
+            stash name: 'src', useDefaultExcludes: false
         }
     }
 }
@@ -39,10 +42,13 @@ distributions.each { distro ->
         def buildVer = ''
 
         node {
+          ws("${env.JOB_NAME}-${distroCode}") {
             ansiColor('xterm') {
                 stage('Checkout ' + distroName) {
-                    sh 'sudo chown -R jenkins:jenkins . || true'
-                    checkout scm
+                    sh 'sudo chown -R jenkins:jenkins . 2>/dev/null || true'
+                    // Empty the directory in place (deleteDir() races with delayed unlink on NFS).
+                    sh 'find . -mindepth 1 -delete 2>/dev/null || true'
+                    unstash 'src'
                     def imageName = vendor + '/' + imagePrefix + dist[0] + ':' + distroCode
                     buildImage = docker.image(imageName)
                     sh 'git checkout debian/changelog'
@@ -57,7 +63,9 @@ distributions.each { distro ->
                         sh 'dch -b -v ' + buildVer  + ' "' + env.BUILD_TAG  + '"'
                         sh 'sudo apt-get update --allow-releaseinfo-change'
                         sh 'sudo DEBIAN_FRONTEND=noninteractive apt-get -y install pkg-php-tools || true'
-                        sh 'sudo chown -R jenkins:jenkins . ..'
+                        sh 'sudo chown -R jenkins:jenkins . 2>/dev/null || true'
+                        // dpkg writes the .deb files to the parent directory; never recurse into it.
+                        sh 'sudo chown jenkins:jenkins .. || true'
                         sh 'sudo rm -rf debian/$(dpkg-parsechangelog --show-field Source)/ debian/.debhelper/ debian/tmp/'
                         sh 'debuild-pbuilder -r"sudo -E" -i -us -uc -b'
                         sh 'mkdir -p $WORKSPACE/dist/debian/ ; rm -rf $WORKSPACE/dist/debian/* ; for deb in $(cat debian/files | awk \'{print $1}\'); do mv "../$deb" $WORKSPACE/dist/debian/; done'
@@ -108,6 +116,7 @@ distributions.each { distro ->
                     }
                 }
             }
+          }
         }
     }
 }
